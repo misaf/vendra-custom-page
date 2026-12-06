@@ -10,27 +10,35 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
 use Filament\Tables\Columns\ColumnGroup;
 use Filament\Tables\Columns\Layout\Component as LayoutComponent;
-use Filament\Tables\Columns\SpatieMediaLibraryImageColumn;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\ToggleColumn;
 use Filament\Tables\Enums\FiltersLayout;
 use Filament\Tables\Filters\QueryBuilder;
-use Filament\Tables\Filters\QueryBuilder\Constraints\BooleanConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint;
 use Filament\Tables\Filters\QueryBuilder\Constraints\RelationshipConstraint\Operators\IsRelatedToOperator;
-use Filament\Tables\Grouping\Group;
 use Filament\Tables\Table;
 use Livewire\Component as Livewire;
 use Misaf\VendraCustomPage\Models\CustomPage;
 use Misaf\VendraCustomPage\Models\CustomPageCategory;
+use Misaf\VendraMultimedia\Filament\Tables\Columns\ModelImageColumn;
 use Misaf\VendraSupport\Filament\Concerns\HasDefaultAvatarImageUrl;
+use Misaf\VendraSupport\Filament\Concerns\InteractsWithTranslatedTableRecords;
+use Misaf\VendraSupport\Filament\Tables\Columns\CreatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\DescriptionColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\IsActiveToggleColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\NameColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\RowIndexColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\SlugColumn;
+use Misaf\VendraSupport\Filament\Tables\Columns\UpdatedAtColumn;
+use Misaf\VendraSupport\Filament\Tables\Filters\QueryBuilder\Constraints\IsActiveConstraint;
+use Misaf\VendraSupport\Filament\Tables\Filters\QueryBuilder\Constraints\PositionConstraint;
 
 final class CustomPageTable
 {
     use HasDefaultAvatarImageUrl;
+    use InteractsWithTranslatedTableRecords;
 
     public static function configure(Table $table): Table
     {
@@ -38,63 +46,32 @@ final class CustomPageTable
          * @var array<int, Column|ColumnGroup|LayoutComponent> $columns
          */
         $columns = [
-            TextColumn::make('row')
-                ->label('#')
-                ->rowIndex(),
+            RowIndexColumn::make(),
 
-            SpatieMediaLibraryImageColumn::make('image')
-                ->alignCenter()
-                ->collection('customs/pages')
-                ->conversion('thumb-table')
-                ->defaultImageUrl(function (CustomPage $record, Livewire $livewire): string {
-                    return static::defaultAvatarImageUrl($record->getTranslation('name', $livewire->activeLocale));
-                })
-                ->extraImgAttributes(['class' => 'saturate-50', 'loading' => 'lazy'])
-                ->label(__('vendra-custom-page::attributes.image'))
-                ->stacked(),
+            ModelImageColumn::make()
+                ->collection(CustomPage::MEDIA_COLLECTION)
+                ->defaultImageUrl(fn (CustomPage $record, Livewire $livewire): string => self::defaultAvatarImageUrl(self::translatedAttribute($record, 'name', $livewire))),
 
-            TextColumn::make('name')
-                ->alignStart()
-                ->label(__('vendra-custom-page::attributes.name')),
+            NameColumn::make(),
 
-            TextColumn::make('slug')
-                ->alignStart()
-                ->label(__('vendra-custom-page::attributes.slug'))
-                ->toggleable(isToggledHiddenByDefault: true),
+            DescriptionColumn::make()
+                ->state(fn (CustomPage $record, Livewire $livewire): string => self::translatedAttribute($record, 'description', $livewire)),
 
-            ToggleColumn::make('status')
-                ->label(__('vendra-custom-page::attributes.status'))
-                ->onIcon('heroicon-m-bolt'),
+            SlugColumn::make(),
 
-            TextColumn::make('created_at')
-                ->alignCenter()
-                ->badge()
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-custom-page::attributes.created_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true)
-                ->unless(
-                    app()->isLocale('fa'),
-                    fn(TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
-                    fn(TextColumn $column) => $column->dateTime('Y-m-d H:i')
-                ),
+            IsActiveToggleColumn::make(),
 
-            TextColumn::make('updated_at')
-                ->alignCenter()
-                ->badge()
-                ->extraCellAttributes(['dir' => 'ltr'])
-                ->label(__('vendra-custom-page::attributes.updated_at'))
-                ->sinceTooltip()
-                ->toggleable(isToggledHiddenByDefault: true)
-                ->unless(
-                    app()->isLocale('fa'),
-                    fn(TextColumn $column) => $column->jalaliDateTime('Y-m-d H:i', latinNumbers: true),
-                    fn(TextColumn $column) => $column->dateTime('Y-m-d H:i')
-                ),
+            CreatedAtColumn::make(),
+
+            UpdatedAtColumn::make(),
         ];
 
         return $table
             ->columns($columns)
+            ->description(__('vendra-custom-page::tables.description.custom_pages'))
+            ->emptyStateHeading(__('vendra-custom-page::tables.empty_state.heading.custom_pages'))
+            ->emptyStateDescription(__('vendra-custom-page::tables.empty_state.description.custom_pages'))
+            ->emptyStateIcon(Heroicon::OutlinedDocument)
             ->filters(
                 [
                     QueryBuilder::make()
@@ -103,16 +80,15 @@ final class CustomPageTable
                                 ->label(__('vendra-custom-page::navigation.custom_page_category'))
                                 ->selectable(
                                     IsRelatedToOperator::make()
-                                        ->getOptionLabelFromRecordUsing(function (CustomPageCategory $record, Livewire $livewire) {
-                                            return $record->getTranslation('name', $livewire->activeLocale);
-                                        })
+                                        ->getOptionLabelFromRecordUsing(fn (CustomPageCategory $record, Livewire $livewire) => self::translatedAttribute($record, 'name', $livewire))
                                         ->preload()
                                         ->searchable()
                                         ->titleAttribute('name'),
                                 ),
 
-                            BooleanConstraint::make('status')
-                                ->label(__('vendra-custom-page::attributes.status')),
+                            IsActiveConstraint::make(),
+
+                            PositionConstraint::make(),
                         ]),
                 ],
                 layout: FiltersLayout::AboveContentCollapsible,
@@ -131,14 +107,7 @@ final class CustomPageTable
                     DeleteBulkAction::make(),
                 ]),
             ])
-            ->defaultSort(column: 'position', direction: 'desc')
-            ->reorderable(column: 'position', direction: 'desc')
-            ->defaultGroup(
-                Group::make('customPageCategory.name')
-                    ->label(__('vendra-custom-page::navigation.custom_page_category'))
-                    ->getTitleFromRecordUsing(function (CustomPage $record, Livewire $livewire) {
-                        return $record->customPageCategory?->getTranslation('name', $livewire->activeLocale);
-                    })
-            );
+            ->defaultSort(column: 'id', direction: 'desc')
+            ->reorderable(column: 'position', direction: 'desc');
     }
 }

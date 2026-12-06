@@ -4,36 +4,40 @@ declare(strict_types=1);
 
 namespace Misaf\VendraCustomPage\Database\Seeders;
 
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Validator;
 use Misaf\VendraCustomPage\Database\Factories\CustomPageCategoryFactory;
 use Misaf\VendraCustomPage\Database\Factories\CustomPageFactory;
+use Misaf\VendraCustomPage\Models\CustomPage;
 use Misaf\VendraCustomPage\Models\CustomPageCategory;
-use Misaf\VendraSupport\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
+use Misaf\VendraSupport\Tenancy\Database\Seeders\DemoContentSeeder as BaseDemoContentSeeder;
 
 final class DemoContentSeeder extends BaseDemoContentSeeder
 {
+    protected const array FACTORIES = [CustomPageCategoryFactory::class, CustomPageFactory::class];
+
     protected function seedFactories(): void
     {
-        $this->currentTenantOrNull();
-
         CustomPageCategoryFactory::new()
-            ->enabled()
+            ->active()
             ->count(2)
             ->create()
-            ->each(fn(CustomPageCategory $customPageCategory): mixed => CustomPageFactory::new()
+            ->each(fn (CustomPageCategory $customPageCategory): mixed => CustomPageFactory::new()
                 ->forCategory($customPageCategory)
-                ->enabled()
+                ->active()
                 ->count(2)
                 ->create());
     }
 
     /**
-     * @param list<array<string, mixed>> $records
+     * Seed the fixtures idempotently, keyed on the first locale's slug.
+     *
+     * Store provisioning retries the whole seed list, so a partial run must be repeatable.
+     *
+     * @param  list<array<string, mixed>>  $records
      */
     protected function seedFixtures(array $records): void
     {
-        $this->currentTenantOrNull();
-
         foreach ($records as $record) {
             $this->handleSeedFixtureRecord($this->validatedFixtureRecord($record));
         }
@@ -44,25 +48,31 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool,
+     *     active: bool,
      *     custom_pages: list<array{
      *         name: non-empty-array<string, string>,
      *         description: non-empty-array<string, string>,
      *         slug: non-empty-array<string, string>,
-     *         status: bool
+     *         active: bool
      *     }>
      * } $data
      */
     private function handleSeedFixtureRecord(array $data): void
     {
-        $customPageCategory = CustomPageCategory::create([
-            'name'        => $data['name'],
-            'description' => $data['description'],
-            'slug'        => $data['slug'],
-            'status'      => $data['status'],
-        ]);
+        $slug = Arr::get($data, 'slug');
+        $locale = array_key_first($slug);
 
-        foreach ($data['custom_pages'] as $customPageRecord) {
+        $customPageCategory = CustomPageCategory::query()
+            ->where('slug->'.$locale, $slug[$locale])
+            ->first()
+            ?? CustomPageCategory::query()->create([
+                'name' => Arr::get($data, 'name'),
+                'description' => Arr::get($data, 'description'),
+                'slug' => Arr::get($data, 'slug'),
+                'active' => Arr::get($data, 'active'),
+            ]);
+
+        foreach (Arr::get($data, 'custom_pages') as $customPageRecord) {
             $this->handleCustomPageFixtureRecord($customPageCategory, $customPageRecord);
         }
     }
@@ -72,32 +82,42 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool
+     *     active: bool
      * } $customPageRecord
      */
     private function handleCustomPageFixtureRecord(CustomPageCategory $customPageCategory, array $customPageRecord): void
     {
+        $slug = Arr::get($customPageRecord, 'slug');
+        $locale = array_key_first($slug);
+
+        $existingCustomPage = $customPageCategory->customPages()
+            ->where('slug->'.$locale, $slug[$locale])
+            ->first();
+
+        if ($existingCustomPage instanceof CustomPage) {
+            return;
+        }
+
         $customPageCategory->customPages()->create([
-            'name'        => $customPageRecord['name'],
-            'description' => $customPageRecord['description'],
-            'slug'        => $customPageRecord['slug'],
-            'status'      => $customPageRecord['status'],
+            'name' => Arr::get($customPageRecord, 'name'),
+            'description' => Arr::get($customPageRecord, 'description'),
+            'slug' => Arr::get($customPageRecord, 'slug'),
+            'active' => Arr::get($customPageRecord, 'active'),
         ]);
     }
 
     /**
-     * @param array<string, mixed> $record
-     *
+     * @param  array<string, mixed>  $record
      * @return array{
      *     name: non-empty-array<string, string>,
      *     description: non-empty-array<string, string>,
      *     slug: non-empty-array<string, string>,
-     *     status: bool,
+     *     active: bool,
      *     custom_pages: list<array{
      *         name: non-empty-array<string, string>,
      *         description: non-empty-array<string, string>,
      *         slug: non-empty-array<string, string>,
-     *         status: bool
+     *         active: bool
      *     }>
      * }
      */
@@ -107,34 +127,34 @@ final class DemoContentSeeder extends BaseDemoContentSeeder
          *     name: non-empty-array<string, string>,
          *     description: non-empty-array<string, string>,
          *     slug: non-empty-array<string, string>,
-         *     status: bool,
+         *     active: bool,
          *     custom_pages: list<array{
          *         name: non-empty-array<string, string>,
          *         description: non-empty-array<string, string>,
          *         slug: non-empty-array<string, string>,
-         *         status: bool
+         *         active: bool
          *     }>
          * } $validated
          */
         $validated = Validator::make(
             data: $record,
             rules: [
-                'name'                         => ['required', 'array', 'min:1'],
-                'name.*'                       => ['required', 'string'],
-                'description'                  => ['required', 'array', 'min:1'],
-                'description.*'                => ['required', 'string'],
-                'slug'                         => ['required', 'array', 'min:1'],
-                'slug.*'                       => ['required', 'string'],
-                'status'                       => ['required', 'boolean'],
-                'custom_pages'                 => ['required', 'array', 'list'],
-                'custom_pages.*'               => ['required', 'array:name,description,slug,status'],
-                'custom_pages.*.name'          => ['required', 'array', 'min:1'],
-                'custom_pages.*.name.*'        => ['required', 'string'],
-                'custom_pages.*.description'   => ['required', 'array', 'min:1'],
+                'name' => ['required', 'array', 'min:1'],
+                'name.*' => ['required', 'string'],
+                'description' => ['required', 'array', 'min:1'],
+                'description.*' => ['required', 'string'],
+                'slug' => ['required', 'array', 'min:1'],
+                'slug.*' => ['required', 'string'],
+                'active' => ['required', 'boolean'],
+                'custom_pages' => ['required', 'array', 'list'],
+                'custom_pages.*' => ['required', 'array:name,description,slug,active'],
+                'custom_pages.*.name' => ['required', 'array', 'min:1'],
+                'custom_pages.*.name.*' => ['required', 'string'],
+                'custom_pages.*.description' => ['required', 'array', 'min:1'],
                 'custom_pages.*.description.*' => ['required', 'string'],
-                'custom_pages.*.slug'          => ['required', 'array', 'min:1'],
-                'custom_pages.*.slug.*'        => ['required', 'string'],
-                'custom_pages.*.status'        => ['required', 'boolean'],
+                'custom_pages.*.slug' => ['required', 'array', 'min:1'],
+                'custom_pages.*.slug.*' => ['required', 'string'],
+                'custom_pages.*.active' => ['required', 'boolean'],
             ],
         )->validate();
 

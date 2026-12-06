@@ -4,72 +4,31 @@ declare(strict_types=1);
 
 namespace Misaf\VendraCustomPage\Policies;
 
-use Illuminate\Auth\Access\HandlesAuthorization;
-use Illuminate\Contracts\Auth\Access\Authorizable;
 use Misaf\VendraCustomPage\Enums\CustomPagePolicyEnum;
-use Misaf\VendraCustomPage\Models\CustomPage;
+use Misaf\VendraSupport\Authorization\AuthorizesCreateAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesDeleteAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesForceDeleteAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesReorderAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesRestoreAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesSandboxMode;
+use Misaf\VendraSupport\Authorization\AuthorizesUpdateAbilities;
+use Misaf\VendraSupport\Authorization\AuthorizesViewAbilities;
+use Misaf\VendraSupport\Authorization\ResolvesPolicyPermissions;
 
 final class CustomPagePolicy
 {
-    use HandlesAuthorization;
+    use AuthorizesCreateAbilities;
+    use AuthorizesDeleteAbilities;
+    use AuthorizesForceDeleteAbilities;
+    use AuthorizesReorderAbilities;
+    use AuthorizesRestoreAbilities;
+    use AuthorizesSandboxMode;
+    use AuthorizesUpdateAbilities;
+    use AuthorizesViewAbilities;
+    use ResolvesPolicyPermissions;
 
-    public function create(Authorizable $user): bool
+    protected static function permissionEnum(): string
     {
-        return $user->can(CustomPagePolicyEnum::CREATE->value);
-    }
-
-    public function delete(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::DELETE->value);
-    }
-
-    public function deleteAny(Authorizable $user): bool
-    {
-        return $user->can(CustomPagePolicyEnum::DELETE_ANY->value);
-    }
-
-    public function forceDelete(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::FORCE_DELETE->value);
-    }
-
-    public function forceDeleteAny(Authorizable $user): bool
-    {
-        return $user->can(CustomPagePolicyEnum::FORCE_DELETE_ANY->value);
-    }
-
-    public function reorder(Authorizable $user): bool
-    {
-        return $user->can(CustomPagePolicyEnum::REORDER->value);
-    }
-
-    public function replicate(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::REPLICATE->value);
-    }
-
-    public function restore(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::RESTORE->value);
-    }
-
-    public function restoreAny(Authorizable $user): bool
-    {
-        return $user->can(CustomPagePolicyEnum::RESTORE_ANY->value);
-    }
-
-    public function update(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::UPDATE->value);
-    }
-
-    public function view(Authorizable $user, CustomPage $customPage): bool
-    {
-        return $user->can(CustomPagePolicyEnum::VIEW->value);
-    }
-
-    public function viewAny(Authorizable $user): bool
-    {
-        return $user->can(CustomPagePolicyEnum::VIEW_ANY->value);
+        return CustomPagePolicyEnum::class;
     }
 }
